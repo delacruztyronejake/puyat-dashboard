@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<!-- This line tells the browser: "this is a modern HTML5 web page". -->
+<html lang="en">
+<!-- <html> wraps the whole page; lang="en" says the page is written in English. -->
+<head>
+  <!-- <head> holds settings for the page. Nothing in here is shown on the screen, except the tab title. -->
+  <meta charset="UTF-8">
+  <!-- Lets the page show special characters such as the long dash in "9–10 PM". -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Makes the page fit nicely on phones instead of looking tiny. -->
+  <title>Puyat Ka Ba? Dashboard</title>
+  <!-- The text shown on the browser tab. -->
+
+  <!-- Load the two helper libraries from cdnjs. A library is code that someone else already wrote for us. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <!-- Chart.js draws the charts. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <!-- PapaParse reads CSV files (spreadsheet text files) for us. -->
+
+  <style>
+    /* Everything inside this style block controls how the page LOOKS (colors, sizes, spacing). */
+
+    :root {
+      /* :root is a place to save values once, so we can reuse them below. */
+      --red: #B5121B;        /* The school red. */
+      --gold: #F2B705;       /* The school gold. */
+      --ink: #222222;        /* Dark gray for normal text (easier to read than pure black). */
+      --muted: #555555;      /* Lighter gray for small notes. */
+      --line: #E3E3E3;       /* Very light gray for thin borders. */
+      --gold-soft: #FFF4CC;  /* A pale gold used as a highlight background. */
+    }
+
+    * {
+      box-sizing: border-box; /* Makes widths include padding, so boxes never spill out of the screen. */
+    }
+
+    body {
+      margin: 0;                                                   /* Remove the default space around the page. */
+      font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif; /* Use the font already on the device. */
+      color: var(--ink);                                           /* Normal text color. */
+      background: #FFFFFF;                                         /* White page background. */
+      line-height: 1.5;                                            /* Space between lines of text so it is easy to read. */
+    }
+
+    header {
+      background: var(--red);               /* Red banner at the top. */
+      color: #FFFFFF;                       /* White text on the red banner. */
+      padding: 28px 20px 24px;              /* Space inside the banner: top, sides, bottom. */
+      border-bottom: 8px solid var(--gold); /* A thick gold stripe under the banner. */
+    }
+
+    header h1 {
+      margin: 0 auto;      /* Center the title block and remove extra space. */
+      max-width: 1100px;   /* Keep the title from stretching too wide on big screens. */
+      font-size: clamp(1.4rem, 4.5vw, 2.4rem); /* Title size that grows and shrinks with the screen width. */
+      line-height: 1.2;    /* Tighter lines for a big title. */
+    }
+
+    header p {
+      margin: 8px auto 0;  /* Small space above, centered. */
+      max-width: 1100px;   /* Same width as the title. */
+      color: #FFE9A6;      /* A light gold so it stands out on red. */
+    }
+
+    main {
+      max-width: 1100px;   /* The content never gets wider than this. */
+      margin: 0 auto;      /* Center the content on the screen. */
+      padding: 20px 16px 40px; /* Space around the content. */
+    }
+
+    .toolbar {
+      display: flex;       /* Put the filters and button in a row. */
+      flex-wrap: wrap;     /* On a narrow phone, move items to the next line. */
+      gap: 14px;           /* Space between the items. */
+      align-items: flex-end; /* Line the bottoms of the items up. */
+      margin-bottom: 12px; /* Space below the toolbar. */
+    }
+
+    .toolbar label {
+      display: flex;           /* Stack the label text on top of its dropdown. */
+      flex-direction: column;  /* Column = one on top of the other. */
+      font-weight: 600;        /* Bold label text. */
+      font-size: 0.9rem;       /* Slightly smaller text. */
+    }
+
+    select {
+      margin-top: 4px;              /* Small gap under the label text. */
+      padding: 10px 12px;           /* Comfortable size for fingers on a phone. */
+      min-width: 150px;             /* Keep dropdowns wide enough to read. */
+      border: 2px solid var(--gold); /* Gold border. */
+      border-radius: 8px;           /* Slightly rounded corners. */
+      font-size: 1rem;              /* Normal text size (also stops phones from zooming in). */
+      background: #FFFFFF;          /* White inside. */
+      color: var(--ink);            /* Dark text. */
+    }
+
+    .button {
+      display: inline-block;        /* Lets the label behave like a button. */
+      padding: 11px 18px;           /* Space inside the button. */
+      background: var(--red);       /* Red button. */
+      color: #FFFFFF;               /* White text. */
+      border-radius: 8px;           /* Rounded corners. */
+      font-weight: 600;             /* Bold text. */
+      cursor: pointer;              /* Show the hand pointer on hover. */
+    }
+
+    .button:hover {
+      background: #8E0E15;          /* A slightly darker red when the mouse is over the button. */
+    }
+
+    .button input {
+      position: absolute;           /* Hide the plain-looking file chooser... */
+      width: 1px;                   /* ...by making it tiny... */
+      height: 1px;                  /* ...in both directions... */
+      opacity: 0;                   /* ...and invisible. The red label above opens it instead. */
+    }
+
+    .button:focus-within,
+    select:focus-visible {
+      outline: 3px solid var(--ink); /* A clear outline for people who use the keyboard. */
+      outline-offset: 2px;           /* A small gap between the outline and the item. */
+    }
+
+    #status {
+      margin: 0 0 18px;            /* Space below the status message. */
+      padding: 10px 14px;          /* Space inside the message box. */
+      border-radius: 8px;          /* Rounded corners. */
+      background: #F3F3F3;         /* Light gray box for normal messages. */
+      font-size: 0.95rem;          /* Slightly smaller text. */
+    }
+
+    #status.warning {
+      background: var(--gold-soft); /* Pale gold box when something needs attention. */
+      border: 2px solid var(--gold); /* Gold border to catch the eye. */
+    }
+
+    .cards {
+      display: grid;                                          /* Arrange the cards in a grid. */
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); /* As many columns as fit, each at least 190px wide. */
+      gap: 14px;                                              /* Space between cards. */
+      margin-bottom: 18px;                                    /* Space below the cards. */
+    }
+
+    .card {
+      border: 1px solid var(--line); /* Thin gray border. */
+      border-radius: 12px;           /* Rounded corners. */
+      padding: 16px;                 /* Space inside each card. */
+      background: #FFFFFF;           /* White card. */
+    }
+
+    .card .value {
+      font-size: 2.2rem;     /* A big number. */
+      font-weight: 700;      /* Bold. */
+      color: var(--red);     /* Red number. */
+      line-height: 1.1;      /* Tight lines for big text. */
+    }
+
+    .card .label {
+      margin-top: 6px;       /* Space between the number and its name. */
+      color: var(--muted);   /* Gray label text. */
+      font-size: 0.95rem;    /* Slightly smaller text. */
+    }
+
+    .story {
+      background: var(--gold-soft);  /* Pale gold background so this box stands out. */
+      border: 2px solid var(--gold); /* Gold border. */
+      border-radius: 12px;           /* Rounded corners. */
+      padding: 16px 18px;            /* Space inside the box. */
+      margin-bottom: 18px;           /* Space below the box. */
+    }
+
+    .story h2 {
+      margin: 0 0 6px;       /* Small space under the heading. */
+      font-size: 1.2rem;     /* Heading size. */
+      color: var(--red);     /* Red heading. */
+    }
+
+    .story p {
+      margin: 0;             /* No extra space around the paragraph. */
+      max-width: 75ch;       /* Keep lines short enough to read comfortably. */
+    }
+
+    .charts {
+      display: grid;                                                  /* Arrange the charts in a grid. */
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); /* Two columns on wide screens, one on phones. */
+      gap: 16px;                                                      /* Space between charts. */
+    }
+
+    .panel {
+      border: 1px solid var(--line); /* Thin gray border around each chart. */
+      border-radius: 12px;           /* Rounded corners. */
+      padding: 12px;                 /* Space inside the panel. */
+    }
+
+    .chart-box {
+      position: relative;  /* Needed so Chart.js can size the chart to this box. */
+      height: 320px;       /* How tall each chart is. */
+    }
+
+    footer {
+      text-align: center;      /* Center the footer text. */
+      color: var(--muted);     /* Gray text. */
+      font-size: 0.85rem;      /* Small text. */
+      padding: 0 16px 28px;    /* Space around the footer. */
+    }
+  </style>
+</head>
+<body>
+  <!-- <body> holds everything you SEE on the page. -->
+
+  <header>
+    <!-- The red banner at the top. -->
+    <h1>Puyat Ka Ba? Screen Time and Sleep among Senior High School Students</h1>
+    <!-- The study title. -->
+    <p>Class survey dashboard</p>
+    <!-- A short line under the title. -->
+  </header>
+
+  <main>
+    <!-- <main> holds the main content of the page. -->
+
+    <section class="toolbar">
+      <!-- The row with the two filters and the file button. -->
+      <label>Grade
+        <!-- A label with the text "Grade" and a dropdown under it. -->
+        <select id="gradeFilter" aria-label="Filter by grade"><option value="All">All</option></select>
+        <!-- The Grade dropdown. JavaScript adds the real choices after the data loads. -->
+      </label>
+      <label>Strand
+        <!-- A label with the text "Strand" and a dropdown under it. -->
+        <select id="strandFilter" aria-label="Filter by strand"><option value="All">All</option></select>
+        <!-- The Strand dropdown. JavaScript adds the real choices after the data loads. -->
+      </label>
+      <label class="button">Load a CSV file
+        <!-- This looks like a red button. Clicking it opens the file chooser. -->
+        <input type="file" id="fileInput" accept=".csv,text/csv">
+        <!-- The (hidden) file chooser. It only accepts CSV files. -->
+      </label>
+    </section>
+
+    <p id="status">Loading data...</p>
+    <!-- A message area. JavaScript writes into it, for example "Loaded 56 respondents". -->
+
+    <section class="cards" aria-label="Summary">
+      <!-- The four summary cards. -->
+      <div class="card"><div class="value" id="cardN">-</div><div class="label">Respondents</div></div>
+      <!-- Card 1: number of students. -->
+      <div class="card"><div class="value" id="cardScreen">-</div><div class="label">Average screen hours per day</div></div>
+      <!-- Card 2: average screen hours. -->
+      <div class="card"><div class="value" id="cardSleep">-</div><div class="label">Average sleep hours per night</div></div>
+      <!-- Card 3: average sleep hours. -->
+      <div class="card"><div class="value" id="cardLow">-</div><div class="label">Sleeping less than 8 hours</div></div>
+      <!-- Card 4: percent of students sleeping under 8 hours. -->
+    </section>
+
+    <section class="story" aria-live="polite">
+      <!-- The "What the data says" box. aria-live tells screen readers to read it again when it changes. -->
+      <h2>What the data says</h2>
+      <!-- The box heading. -->
+      <p id="storyText">Waiting for data.</p>
+      <!-- JavaScript writes the automatic sentences here. -->
+    </section>
+
+    <section class="charts">
+      <!-- The five charts. Each <canvas> is an empty drawing area that Chart.js paints on. -->
+      <div class="panel"><div class="chart-box"><canvas id="appChart" role="img" aria-label="Bar chart of students per main app"></canvas></div></div>
+      <!-- Chart 1: students per TopApp. -->
+      <div class="panel"><div class="chart-box"><canvas id="sleepChart" role="img" aria-label="Histogram of sleep hours"></canvas></div></div>
+      <!-- Chart 2: histogram of sleep hours. -->
+      <div class="panel"><div class="chart-box"><canvas id="scatterChart" role="img" aria-label="Scatter plot of screen hours and sleep hours"></canvas></div></div>
+      <!-- Chart 3: scatter plot. -->
+      <div class="panel"><div class="chart-box"><canvas id="restedChart" role="img" aria-label="Bar chart of average rested score by bedtime"></canvas></div></div>
+      <!-- Chart 4: average rested score by bedtime. -->
+      <div class="panel"><div class="chart-box"><canvas id="strandChart" role="img" aria-label="Doughnut chart of students per strand"></canvas></div></div>
+      <!-- Chart 5: doughnut of students per strand. -->
+    </section>
+  </main>
+
+  <footer>Only students who agreed to the consent question and gave valid screen and sleep hours (0 to 24) are counted.</footer>
+  <!-- A small note that explains which rows are used. -->
+
+  <script>
+    // Everything inside this script block is JavaScript. It makes the page DO things.
+
+    // =====================================================================
+    // CONFIG: the settings you may want to change. Everything else can stay.
+    // =====================================================================
+    const DATA_URL = "data.csv"; // Where the data lives. Put data.csv in the SAME folder as this file, or paste a published Google Sheet CSV link here.
+    const LOW_SLEEP_LIMIT = 8;   // "Less than this many hours" counts as short sleep.
+    const BEDTIME_ORDER = ["Before 9 PM", "9–10 PM", "10–11 PM", "11 PM–12 MN", "After 12 MN"]; // Bedtime choices in time order.
+    // =====================================================================
+    // END OF CONFIG
+    // =====================================================================
+
+    // The columns are read by POSITION (counting from 0), not by name, so Google Form sheets work too.
+    const COL = { consent: 1, grade: 2, strand: 3, screen: 5, sleep: 6, bedtime: 7, app: 8, rested: 9 }; // Which column number holds what.
+
+    let allStudents = []; // Will hold every valid student after the data is loaded.
+    const charts = {};    // Will hold the charts we draw, so we can replace them when a filter changes.
+
+    // Handy shortcut: find a page element by its id.
+    function $(id) { return document.getElementById(id); } // Returns the element with that id.
+
+    // Make Chart.js text easier to read.
+    Chart.defaults.font.size = 13;      // Text size inside charts.
+    Chart.defaults.color = "#333333";   // Text color inside charts.
+
+    // ---------- Small helper functions ----------
+
+    // Turn a cell into a clean piece of text (empty cells become an empty string).
+    function cleanText(value) {
+      return String(value === undefined || value === null ? "" : value).trim(); // Make it text and remove spaces at the ends.
+    }
+
+    // Turn a cell into a number. Returns NaN ("not a number") if it is empty or not a number.
+    function toNumber(value) {
+      const text = cleanText(value);   // Get clean text first.
+      if (text === "") return NaN;     // An empty cell is NOT zero, so report "not a number".
+      return Number(text);             // Try to convert the text, for example "6.5" becomes 6.5.
+    }
+
+    // Average of a list of numbers (returns null if the list is empty).
+    function mean(numbers) {
+      if (numbers.length === 0) return null; // Nothing to average.
+      let total = 0;                          // Start the running total at 0.
+      for (const n of numbers) total += n;    // Add every number to the total.
+      return total / numbers.length;          // Total divided by how many numbers.
+    }
+
+    // Pearson correlation r between two lists (returns null if it cannot be computed).
+    function pearson(xs, ys) {
+      const n = xs.length;                    // How many pairs we have.
+      if (n < 3) return null;                 // Too few pairs to say anything.
+      const mx = mean(xs);                    // Average of x.
+      const my = mean(ys);                    // Average of y.
+      let sxy = 0, sxx = 0, syy = 0;          // Running totals we need for the formula.
+      for (let i = 0; i < n; i++) {           // Go through every pair.
+        const dx = xs[i] - mx;                // How far this x is from the x average.
+        const dy = ys[i] - my;                // How far this y is from the y average.
+        sxy += dx * dy;                       // Add to the "together" total.
+        sxx += dx * dx;                       // Add to the x spread total.
+        syy += dy * dy;                       // Add to the y spread total.
+      }
+      if (sxx === 0 || syy === 0) return null; // If everyone has the same value, r cannot be computed.
+      return sxy / Math.sqrt(sxx * syy);      // The Pearson r formula.
+    }
+
+    // Make bedtime text comparable: lowercase, one kind of dash, single spaces.
+    function normalizeBedtime(text) {
+      return cleanText(text).toLowerCase().replace(/[\u2013\u2014-]/g, "-").replace(/\s+/g, " "); // "9–10 PM" and "9-10 pm" now match.
+    }
+
+    // Count how many times each value appears in a list. Returns something like { TikTok: 15, YouTube: 11 }.
+    function countBy(values) {
+      const counts = {};                                // An empty tally sheet.
+      for (const v of values) counts[v] = (counts[v] || 0) + 1; // Add 1 to the tally for each value.
+      return counts;                                    // Give back the tally.
+    }
+
+    // ---------- Reading and cleaning the data ----------
+
+    // Turn the raw table (a list of rows) into a clean list of students.
+    function cleanRows(table) {
+      const students = [];                                  // Valid students go in here.
+      for (let i = 1; i < table.length; i++) {              // Start at 1 to skip row 0, the header row.
+        const row = table[i];                               // This student's row.
+        const consent = cleanText(row[COL.consent]).toLowerCase(); // The consent answer, in lowercase.
+        if (!consent.startsWith("yes")) continue;           // Skip anyone who did not say "Yes".
+        const screen = toNumber(row[COL.screen]);           // Screen hours as a number.
+        const sleep = toNumber(row[COL.sleep]);             // Sleep hours as a number.
+        if (isNaN(screen) || isNaN(sleep)) continue;        // Skip rows with missing or non-number hours.
+        if (screen < 0 || screen > 24 || sleep < 0 || sleep > 24) continue; // Skip hours outside 0 to 24.
+        const rested = toNumber(row[COL.rested]);           // Rested score (1 to 5), may be missing.
+        students.push({                                     // Save this valid student.
+          grade: cleanText(row[COL.grade]) || "No answer",     // Grade, or "No answer" if blank.
+          strand: cleanText(row[COL.strand]) || "No answer",   // Strand, or "No answer" if blank.
+          bedtime: normalizeBedtime(row[COL.bedtime]),         // Bedtime in a comparable form.
+          app: cleanText(row[COL.app]) || "No answer",         // Main app, or "No answer" if blank.
+          screen: screen,                                      // Screen hours.
+          sleep: sleep,                                        // Sleep hours.
+          rested: isNaN(rested) ? null : rested                // Rested score, or null if missing.
+        });
+      }
+      return students; // Give back the clean list.
+    }
+
+    // Get the students that match the two dropdown filters.
+    function getFilteredStudents() {
+      const grade = $("gradeFilter").value;   // The chosen grade ("All" means no filter).
+      const strand = $("strandFilter").value; // The chosen strand ("All" means no filter).
+      return allStudents.filter(function (s) {                  // Keep a student only if...
+        const gradeOk = grade === "All" || s.grade === grade;    // ...the grade matches (or no grade filter)...
+        const strandOk = strand === "All" || s.strand === strand; // ...and the strand matches (or no strand filter).
+        return gradeOk && strandOk;                              // Both must be true.
+      });
+    }
+
+    // Fill a dropdown with "All" plus every different value found in the data.
+    function fillSelect(select, values) {
+      const unique = Array.from(new Set(values)).sort(); // Remove repeats and sort A to Z.
+      select.innerHTML = "";                             // Empty the dropdown first.
+      const all = document.createElement("option");      // Create the "All" choice.
+      all.value = "All";                                 // Its value.
+      all.textContent = "All";                           // Its visible text.
+      select.appendChild(all);                           // Add it to the dropdown.
+      for (const v of unique) {                          // For every different value...
+        const opt = document.createElement("option");    // ...create a choice...
+        opt.value = v;                                   // ...set its value...
+        opt.textContent = v;                             // ...set its visible text...
+        select.appendChild(opt);                         // ...and add it to the dropdown.
+      }
+    }
+
+    // ---------- Writing the automatic summary ----------
+
+    // Turn r into everyday words, such as "a very strong negative correlation (r = -0.99)".
+    function describeCorrelation(r) {
+      const size = Math.abs(r);                                  // Strength ignores the sign.
+      const rText = "r = " + r.toFixed(2);                       // The number, rounded to 2 decimals.
+      if (size < 0.1) return "almost no correlation (" + rText + ")"; // Basically no relationship.
+      let strength = "a very strong";                            // Start with the strongest label...
+      if (size < 0.3) strength = "a weak";                       // ...below 0.3 is weak...
+      else if (size < 0.7) strength = "a moderate";              // ...0.3 to 0.7 is moderate...
+      else if (size < 0.9) strength = "a strong";                // ...0.7 to 0.9 is strong.
+      const direction = r < 0 ? "negative" : "positive";         // Negative or positive.
+      return strength + " " + direction + " correlation (" + rText + ")"; // Put the words together.
+    }
+
+    // Write 2 to 3 sentences from the numbers.
+    function buildStory(students, r) {
+      if (allStudents.length === 0) return "No data is loaded yet."; // Nothing loaded.
+      if (students.length === 0) return "No students match these filters."; // The filters removed everyone.
+      const avgScreen = mean(students.map(s => s.screen)); // Average screen hours.
+      const avgSleep = mean(students.map(s => s.sleep));   // Average sleep hours.
+      const lowCount = students.filter(s => s.sleep < LOW_SLEEP_LIMIT).length; // Students under 8 hours.
+      const lowPct = (lowCount / students.length) * 100;   // As a percent.
+      let compare = "within";                              // Compare the average with the 8 to 10 hour guideline.
+      if (avgSleep < 8) compare = "below";                 // Under 8 hours.
+      else if (avgSleep > 10) compare = "above";           // Over 10 hours.
+      const topApp = Object.entries(countBy(students.map(s => s.app))).sort((a, b) => b[1] - a[1])[0][0]; // The most common app.
+
+      // Sentence 1: typical screen time and sleep.
+      const word = students.length === 1 ? "student" : "students"; // Use "student" when there is only one.
+      const s1 = "Among " + students.length + " " + word + ", the average screen time is " + avgScreen.toFixed(1) +
+        " hours a day and the average sleep is " + avgSleep.toFixed(1) + " hours a night, which is " + compare +
+        " the 8 to 10 hours recommended for teenagers, and " + lowPct.toFixed(0) + "% sleep less than 8 hours.";
+
+      // Sentence 2: the correlation, in everyday words.
+      let s2 = "There are too few students to judge the link between screen time and sleep."; // Used when r cannot be computed.
+      if (r !== null) {                                    // If r exists...
+        let meaning = "there is no clear pattern";           // ...describe what it means...
+        if (r <= -0.1) meaning = "students with more screen time tend to sleep fewer hours"; // Negative r.
+        else if (r >= 0.1) meaning = "students with more screen time tend to sleep more hours"; // Positive r.
+        s2 = "Screen hours and sleep hours show " + describeCorrelation(r) + ", so " + meaning + " (the most common main app is " + topApp + ")."; // Full sentence.
+      }
+
+      // Sentence 3: the caution.
+      const s3 = "Remember that correlation is not causation, so this does not prove that screen time causes less sleep."; // Fixed caution.
+      return s1 + " " + s2 + " " + s3; // Join the sentences.
+    }
+
+    // ---------- Drawing ----------
+
+    // Draw (or redraw) one chart. The old one on the same canvas is removed first.
+    function drawChart(id, config) {
+      if (charts[id]) charts[id].destroy();                  // Remove the old chart, if there is one.
+      charts[id] = new Chart($(id).getContext("2d"), config); // Draw the new chart.
+    }
+
+    // Remove every chart (used when there is no data to show).
+    function clearCharts() {
+      for (const id in charts) charts[id].destroy(); // Destroy each chart...
+      for (const id in charts) delete charts[id];    // ...and forget it.
+    }
+
+    // Options that every chart shares, plus a title.
+    function baseOptions(title) {
+      return {
+        responsive: true,           // The chart resizes with the screen.
+        maintainAspectRatio: false, // Fill the box we gave it (the box has a fixed height).
+        plugins: {
+          title: { display: true, text: title, font: { size: 15, weight: "bold" } }, // The chart title.
+          legend: { display: false } // Most charts do not need a legend.
+        }
+      };
+    }
+
+    // Redraw the cards, the text box and all the charts for the current filters.
+    function render() {
+      const students = getFilteredStudents(); // Students that match the filters.
+      const n = students.length;              // How many there are.
+
+      if (n === 0) {                          // If nobody matches...
+        $("cardN").textContent = n;           // ...show 0 students...
+        $("cardScreen").textContent = "-";    // ...and dashes for the other cards.
+        $("cardSleep").textContent = "-";     // Dash.
+        $("cardLow").textContent = "-";       // Dash.
+        $("storyText").textContent = buildStory(students, null); // Show a friendly message.
+        clearCharts();                        // Remove the charts.
+        return;                               // Stop here.
+      }
+
+      // ----- Summary cards -----
+      const screens = students.map(s => s.screen);   // List of all screen hours.
+      const sleeps = students.map(s => s.sleep);     // List of all sleep hours.
+      const lowPct = (sleeps.filter(h => h < LOW_SLEEP_LIMIT).length / n) * 100; // Percent under 8 hours.
+      $("cardN").textContent = n;                                  // Number of respondents.
+      $("cardScreen").textContent = mean(screens).toFixed(1) + " h"; // Average screen hours.
+      $("cardSleep").textContent = mean(sleeps).toFixed(1) + " h";   // Average sleep hours.
+      $("cardLow").textContent = lowPct.toFixed(1) + "%";            // Percent sleeping under 8 hours.
+
+      // ----- The "What the data says" box -----
+      const r = pearson(screens, sleeps);                // Correlation between screen and sleep.
+      $("storyText").textContent = buildStory(students, r); // Write the sentences.
+
+      // ----- Chart 1: students per TopApp -----
+      const appCounts = Object.entries(countBy(students.map(s => s.app))).sort((a, b) => b[1] - a[1]); // Apps, most popular first.
+      const appOptions = baseOptions("Main app: number of students"); // Shared options plus a title.
+      appOptions.indexAxis = "y";                       // Horizontal bars, so long app names fit on phones.
+      appOptions.scales = { x: { beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: "Number of students" } } }; // Whole numbers on the axis.
+      drawChart("appChart", {
+        type: "bar",                                    // A bar chart.
+        data: { labels: appCounts.map(a => a[0]), datasets: [{ data: appCounts.map(a => a[1]), backgroundColor: "#B5121B" }] }, // App names and counts, in red.
+        options: appOptions                             // The options we just made.
+      });
+
+      // ----- Chart 2: histogram of SleepHours in 1-hour bins -----
+      const firstBin = Math.floor(Math.min(...sleeps)); // The lowest bin starts here, for example 3 for 3.8 hours.
+      const lastBin = Math.floor(Math.max(...sleeps));  // The highest bin starts here, for example 9 for 9.0 hours.
+      const binLabels = [];                             // Names of the bins, like "3–4".
+      const binCounts = [];                             // How many students fall in each bin.
+      for (let start = firstBin; start <= lastBin; start++) { // Go through each 1-hour bin.
+        binLabels.push(start + "–" + (start + 1));      // Name the bin.
+        binCounts.push(sleeps.filter(h => Math.floor(h) === start).length); // Count students in the bin.
+      }
+      const sleepOptions = baseOptions("Hours of sleep on a school night"); // Shared options plus a title.
+      sleepOptions.scales = {                           // Axis settings.
+        x: { title: { display: true, text: "Hours of sleep (1-hour bins)" } },                              // Label under the bars.
+        y: { beginAtZero: true, ticks: { precision: 0 }, title: { display: true, text: "Number of students" } } // Whole numbers on the side.
+      };
+      drawChart("sleepChart", {
+        type: "bar",                                    // A bar chart that works as a histogram.
+        data: { labels: binLabels, datasets: [{ data: binCounts, backgroundColor: "#F2B705", borderColor: "#B5121B", borderWidth: 1, barPercentage: 1, categoryPercentage: 1 }] }, // Bars touch each other.
+        options: sleepOptions                           // The options we just made.
+      });
+
+      // ----- Chart 3: scatter plot with r in the title -----
+      const rLabel = r === null ? "r = not available" : "r = " + r.toFixed(2); // Text for the title.
+      const scatterOptions = baseOptions("Screen hours vs sleep hours (" + rLabel + ")"); // Put r in the chart title.
+      scatterOptions.scales = {                         // Axis settings.
+        x: { min: 0, title: { display: true, text: "Screen hours per day" } },   // X axis starts at 0.
+        y: { min: 0, title: { display: true, text: "Sleep hours per night" } }   // Y axis starts at 0.
+      };
+      drawChart("scatterChart", {
+        type: "scatter",                                // A scatter plot.
+        data: { datasets: [{ data: students.map(s => ({ x: s.screen, y: s.sleep })), backgroundColor: "rgba(181, 18, 27, 0.65)", pointRadius: 5 }] }, // One dot per student.
+        options: scatterOptions                         // The options we just made.
+      });
+
+      // ----- Chart 4: average RestedScore by Bedtime, in time order -----
+      const restedAverages = BEDTIME_ORDER.map(function (label) {           // For each bedtime choice, in order...
+        const key = normalizeBedtime(label);                                // ...make it comparable...
+        const scores = students.filter(s => s.bedtime === key && s.rested !== null).map(s => s.rested); // ...collect the rested scores...
+        const avg = mean(scores);                                           // ...and average them.
+        return avg === null ? null : Math.round(avg * 100) / 100;           // Round to 2 decimals (null = no data).
+      });
+      const restedOptions = baseOptions("Average rested score by bedtime"); // Shared options plus a title.
+      restedOptions.scales = {                           // Axis settings.
+        x: { title: { display: true, text: "Usual bedtime on school nights" } },                        // Label under the bars.
+        y: { min: 0, max: 5, title: { display: true, text: "Average rested score (1 = very sleepy, 5 = fully awake)" } } // Scores go from 1 to 5.
+      };
+      drawChart("restedChart", {
+        type: "bar",                                    // A bar chart.
+        data: { labels: BEDTIME_ORDER, datasets: [{ data: restedAverages, backgroundColor: "#B5121B" }] }, // Bars in time order.
+        options: restedOptions                          // The options we just made.
+      });
+
+      // ----- Chart 5: doughnut of respondents per Strand -----
+      const strandCounts = Object.entries(countBy(students.map(s => s.strand))).sort((a, b) => b[1] - a[1]); // Strands, biggest first.
+      const strandOptions = baseOptions("Respondents per strand"); // Shared options plus a title.
+      strandOptions.cutout = "55%";                       // The size of the hole in the middle.
+      strandOptions.plugins.legend = { display: true, position: "bottom" }; // This chart needs a legend.
+      drawChart("strandChart", {
+        type: "doughnut",                               // A doughnut chart.
+        data: {
+          labels: strandCounts.map(s => s[0]),          // Strand names.
+          datasets: [{
+            data: strandCounts.map(s => s[1]),          // Number of students in each strand.
+            backgroundColor: ["#B5121B", "#F2B705", "#7A0C12", "#D98C00", "#E8606A", "#555555", "#999999"], // Red, gold and gray slices.
+            borderColor: "#FFFFFF"                      // White lines between slices.
+          }]
+        },
+        options: strandOptions                          // The options we just made.
+      });
+    }
+
+    // ---------- Loading the data ----------
+
+    // Show a message in the status box. If isWarning is true, the box turns gold.
+    function showStatus(message, isWarning) {
+      const box = $("status");                             // The status box.
+      box.textContent = message;                           // Put the message in it.
+      box.className = isWarning ? "warning" : "";          // Gold style for warnings, normal style otherwise.
+    }
+
+    // Use a table of rows (from PapaParse): clean it, fill the filters, and draw everything.
+    function useTable(table, sourceName) {
+      allStudents = cleanRows(table);                      // Keep only valid students.
+      const skipped = Math.max(table.length - 1, 0) - allStudents.length; // Rows left out (not counting the header).
+      fillSelect($("gradeFilter"), allStudents.map(s => s.grade));   // Fill the Grade dropdown.
+      fillSelect($("strandFilter"), allStudents.map(s => s.strand)); // Fill the Strand dropdown.
+      showStatus("Loaded " + allStudents.length + " valid respondents from " + sourceName + " (" + skipped + " rows skipped for no consent or invalid hours).", false); // Friendly message.
+      render();                                            // Draw everything.
+    }
+
+    // Try to load DATA_URL automatically.
+    function loadFromUrl() {
+      fetch(DATA_URL)                                      // Ask the browser to get the data file.
+        .then(function (response) {                        // When an answer arrives...
+          if (!response.ok) throw new Error("File not found"); // ...a missing file counts as a failure.
+          return response.text();                          // Otherwise read its text.
+        })
+        .then(function (text) {                            // When the text is ready...
+          const parsed = Papa.parse(text, { skipEmptyLines: true }); // ...turn it into rows (no header names, so columns are read by position).
+          useTable(parsed.data, DATA_URL);                 // Use the rows.
+        })
+        .catch(function () {                               // If anything above failed...
+          showStatus("The dashboard could not open " + DATA_URL + " automatically. This is normal when index.html is opened straight from your computer, because the browser blocks it. Please click the red \"Load a CSV file\" button above and choose your data file.", true); // ...show a friendly message pointing to the button.
+          render();                                        // Show the empty dashboard.
+        });
+    }
+
+    // When the person picks a file with the button, read it.
+    $("fileInput").addEventListener("change", function (event) {
+      const file = event.target.files[0];                  // The chosen file.
+      if (!file) return;                                   // If nothing was chosen, stop.
+      Papa.parse(file, {                                   // Let PapaParse read the file.
+        skipEmptyLines: true,                              // Ignore blank lines.
+        complete: function (parsed) { useTable(parsed.data, file.name); }, // When done, use the rows.
+        error: function () { showStatus("Sorry, that file could not be read. Please choose a CSV file.", true); } // Warn if reading fails.
+      });
+    });
+
+    // When either dropdown changes, redraw everything.
+    $("gradeFilter").addEventListener("change", render);   // Grade filter changed.
+    $("strandFilter").addEventListener("change", render);  // Strand filter changed.
+
+    // Start: try to load the data as soon as the page opens.
+    loadFromUrl();                                         // Go!
+  </script>
+</body>
+</html>
